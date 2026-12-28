@@ -2,25 +2,28 @@
 
 Phoenix-themed Discord moderation bot built with Discord.js v14.
 
-## Features in this starter
-- Prefix commands using `+`
-- Help, ping, server info and user info
-- Purge, kick, ban, timeout, lock and unlock
-- Welcome-channel and moderation-log channel setup
-- Basic anti-spam protection
+## Prefix
+The default prefix is a single dot: `.`
 
-## Required environment variables
-- `DISCORD_TOKEN` — keep this secret; never commit it.
-- `PREFIX` — optional, defaults to `+`.
+## Commands
+- `.help`, `.ping`, `.server`, `.userinfo [@user]`
+- `.purge <1-100>`
+- `.kick @user [reason]`
+- `.ban @user [reason]`
+- `.timeout @user <minutes>`
+- `.lock`, `.unlock`
+- `.setwelcome #channel`
+- `.setlogs #channel`
+- `.upload all emojis` (requires individual image files in the `emojis/` folder)
 
-## Run locally
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
-3. Set `DISCORD_TOKEN` in your environment.
-4. Run `npm start`.
+## Render deployment
+Create a **Background Worker** from this repository:
+- Build command: `npm install`
+- Start command: `npm start`
+- Environment variable: `DISCORD_TOKEN` = your newly reset Discord bot token
+- Optional environment variable: `PREFIX` = `.`
 
 ## Discord Developer Portal
-Enable the **Message Content Intent** and **Server Members Intent**. Invite the bot with the permissions it needs for moderation, message management, channel management and sending embeds.
+Enable **Message Content Intent** and **Server Members Intent**. Grant only the permissions needed by enabled commands, including View Channels, Send Messages, Embed Links, Read Message History, Manage Messages, Kick Members, Ban Members, Moderate Members, Manage Channels and Manage Expressions for emoji uploads.
 
-## Important
-The starter keeps channel settings in memory, so they reset when the process restarts. Persistent configuration, tickets, backup/restore and advanced AutoMod need a durable storage layer before production use.
+Never commit your real bot token. Store it only as a private Render environment variable.
