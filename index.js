@@ -5,7 +5,7 @@ const {
 } = require("discord.js");
 
 const TOKEN = process.env.DISCORD_TOKEN;
-const PREFIX = process.env.PREFIX || "+";
+const PREFIX = process.env.PREFIX || ".";
 const RED = 0xE50914;
 const GOLD = 0xFFD700;
 const ORANGE = 0xFF4500;
