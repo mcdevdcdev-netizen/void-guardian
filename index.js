@@ -1,4 +1,6 @@
 require("dotenv").config();
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionsBitField,
   ChannelType
@@ -50,7 +52,7 @@ async function logAction(guild, description) {
 
 client.once("ready", () => {
   console.log(`VOID GUARDIAN online as ${client.user.tag}`);
-  client.user.setActivity("over your server | +help");
+  client.user.setActivity("over your server | .help");
 });
 
 client.on("guildMemberAdd", async member => {
