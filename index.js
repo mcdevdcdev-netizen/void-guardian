@@ -86,6 +86,44 @@ client.on("messageCreate", async message => {
   const reply = (title, description, color = RED) =>
     message.reply({ embeds: [embed(title, description, color)] }).catch(() => {});
 
+  if (command === "upload" && args.join(" ").toLowerCase() === "all emojis") {
+    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
+        !member.permissions.has(PermissionsBitField.Flags.ManageEmojisAndStickers)) {
+      return reply("ACCESS DENIED", "You need **Manage Server** and **Manage Expressions** permissions to upload emojis.");
+    }
+    const emojiDir = path.join(__dirname, "emojis");
+    if (!fs.existsSync(emojiDir)) {
+      return reply("EMOJI PACK NOT FOUND", "Create an `emojis` folder in the bot repository and add individual PNG, GIF, or JPEG emoji files.");
+    }
+    const files = fs.readdirSync(emojiDir)
+      .filter(name => /\.(png|gif|jpe?g|webp)$/i.test(name))
+      .sort();
+    if (!files.length) {
+      return reply("NO EMOJIS FOUND", "The `emojis` folder is empty. Add one image per emoji, then run `.upload all emojis` again.");
+    }
+    const results = { uploaded: [], failed: [] };
+    for (const file of files) {
+      const emojiName = path.basename(file, path.extname(file))
+        .toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "void_emoji";
+      try {
+        const created = await message.guild.emojis.create({
+          attachment: path.join(emojiDir, file),
+          name: emojiName,
+          reason: `Bulk emoji upload by ${message.author.tag}`
+        });
+        results.uploaded.push(created.name);
+      } catch (error) {
+        results.failed.push(`${file}: ${error.message?.slice(0, 100) || "upload failed"}`);
+      }
+    }
+    const summary = [
+      `**Uploaded:** ${results.uploaded.length}/${files.length}`,
+      results.uploaded.length ? results.uploaded.map(name => `<:${name}:${message.guild.emojis.cache.find(e => e.name === name)?.id || ""}>`).join(" ") : "",
+      results.failed.length ? `**Failed:**\n${results.failed.slice(0, 8).join("\n")}` : ""
+    ].filter(Boolean).join("\n\n");
+    return reply("EMOJI UPLOAD REPORT", summary, results.failed.length ? ORANGE : GOLD);
+  }
+
   if (command === "help") {
     return reply("COMMAND CENTER", [
       `**General**\n\`${PREFIX}help\` • \`${PREFIX}ping\` • \`${PREFIX}server\` • \`${PREFIX}userinfo [@user]\``,
