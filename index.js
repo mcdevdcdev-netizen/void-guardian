@@ -131,7 +131,7 @@ client.on("messageCreate", async message => {
       `**General**\n\`${PREFIX}help\` • \`${PREFIX}ping\` • \`${PREFIX}server\` • \`${PREFIX}userinfo [@user]\``,
       `**Moderation** (Manage Messages / appropriate permissions)\n\`${PREFIX}purge <1-100>\` • \`${PREFIX}kick @user [reason]\` • \`${PREFIX}ban @user [reason]\` • \`${PREFIX}timeout @user <minutes>\``,
       `**Setup** (Manage Server)\n\`${PREFIX}setwelcome #channel\` • \`${PREFIX}setlogs #channel\``,
-      `**Channel**\n\`${PREFIX}lock\` • \`${PREFIX}unlock\`
+      "**Channel**\\n\`" + PREFIX + "lock\` • \`" + PREFIX + "unlock\`",
     ].join("\n\n"), GOLD);
   }
 
