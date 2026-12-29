@@ -1,199 +1,37 @@
 require("dotenv").config();
-const fs = require("node:fs");
-const path = require("node:path");
-const {
-  Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionsBitField,
-  ChannelType
-} = require("discord.js");
-
-const TOKEN = process.env.DISCORD_TOKEN;
-const PREFIX = process.env.PREFIX || ".";
-const RED = 0xE50914;
-const GOLD = 0xFFD700;
-const ORANGE = 0xFF4500;
-
-if (!TOKEN) {
-  console.error("Missing DISCORD_TOKEN environment variable.");
-  process.exit(1);
-}
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildMembers
-  ],
-  partials: [Partials.Channel]
-});
-
-const settings = new Map();
-const recentMessages = new Map();
-
-function embed(title, description, color = RED) {
-  return new EmbedBuilder()
-    .setColor(color)
-    .setTitle(`乂 VOID GUARDIAN 乂 • ${title}`)
-    .setDescription(description)
-    .setFooter({ text: "VOID GUARDIAN • Phoenix Protection" })
-    .setTimestamp();
-}
-
-function guildSettings(guildId) {
-  if (!settings.has(guildId)) settings.set(guildId, { welcomeChannel: null, logChannel: null });
-  return settings.get(guildId);
-}
-
-async function logAction(guild, description) {
-  const channelId = guildSettings(guild.id).logChannel;
-  const channel = channelId && guild.channels.cache.get(channelId);
-  if (channel?.isTextBased()) await channel.send({ embeds: [embed("MODERATION LOG", description, GOLD)] }).catch(() => {});
-}
-
-client.once("ready", () => {
-  console.log(`VOID GUARDIAN online as ${client.user.tag}`);
-  client.user.setActivity("over your server | .help");
-});
-
-client.on("guildMemberAdd", async member => {
-  const channelId = guildSettings(member.guild.id).welcomeChannel;
-  const channel = channelId && member.guild.channels.cache.get(channelId);
-  if (channel?.isTextBased()) {
-    await channel.send({
-      embeds: [embed("NEW GUARDIAN ARRIVAL", `Welcome ${member} to **${member.guild.name}**!\nYou are member **#${member.guild.memberCount}**.`, GOLD)]
-    }).catch(() => {});
-  }
-});
-
-client.on("messageCreate", async message => {
-  if (!message.guild || message.author.bot) return;
-
-  // Basic anti-spam: repeated bursts are deleted and reported.
-  const now = Date.now();
-  const history = (recentMessages.get(message.author.id) || []).filter(t => now - t < 6000);
-  history.push(now);
-  recentMessages.set(message.author.id, history);
-  if (history.length >= 6 && message.member?.moderatable) {
-    await message.delete().catch(() => {});
-    await message.channel.send({ embeds: [embed("ANTI-SPAM", `${message.author}, slow down. Repeated rapid messages were detected.`, ORANGE)] }).then(m => setTimeout(() => m.delete().catch(() => {}), 5000)).catch(() => {});
-    return;
-  }
-
-  if (!message.content.startsWith(PREFIX)) return;
-  const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
-  const command = (args.shift() || "").toLowerCase();
-  const member = message.member;
-  const isMod = member.permissions.has(PermissionsBitField.Flags.ManageMessages);
-
-  const reply = (title, description, color = RED) =>
-    message.reply({ embeds: [embed(title, description, color)] }).catch(() => {});
-
-  if (command === "upload" && args.join(" ").toLowerCase() === "all emojis") {
-    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
-        !member.permissions.has(PermissionsBitField.Flags.ManageEmojisAndStickers)) {
-      return reply("ACCESS DENIED", "You need **Manage Server** and **Manage Expressions** permissions to upload emojis.");
-    }
-    const emojiDir = path.join(__dirname, "emojis");
-    if (!fs.existsSync(emojiDir)) {
-      return reply("EMOJI PACK NOT FOUND", "Create an `emojis` folder in the bot repository and add individual PNG, GIF, or JPEG emoji files.");
-    }
-    const files = fs.readdirSync(emojiDir)
-      .filter(name => /\.(png|gif|jpe?g|webp)$/i.test(name))
-      .sort();
-    if (!files.length) {
-      return reply("NO EMOJIS FOUND", "The `emojis` folder is empty. Add one image per emoji, then run `.upload all emojis` again.");
-    }
-    const results = { uploaded: [], failed: [] };
-    for (const file of files) {
-      const emojiName = path.basename(file, path.extname(file))
-        .toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "void_emoji";
-      try {
-        const created = await message.guild.emojis.create({
-          attachment: path.join(emojiDir, file),
-          name: emojiName,
-          reason: `Bulk emoji upload by ${message.author.tag}`
-        });
-        results.uploaded.push(created.name);
-      } catch (error) {
-        results.failed.push(`${file}: ${error.message?.slice(0, 100) || "upload failed"}`);
-      }
-    }
-    const summary = [
-      `**Uploaded:** ${results.uploaded.length}/${files.length}`,
-      results.uploaded.length ? results.uploaded.map(name => `<:${name}:${message.guild.emojis.cache.find(e => e.name === name)?.id || ""}>`).join(" ") : "",
-      results.failed.length ? `**Failed:**\n${results.failed.slice(0, 8).join("\n")}` : ""
-    ].filter(Boolean).join("\n\n");
-    return reply("EMOJI UPLOAD REPORT", summary, results.failed.length ? ORANGE : GOLD);
-  }
-
-  if (command === "help") {
-    return reply("COMMAND CENTER", [
-      `**General**\n\`${PREFIX}help\` • \`${PREFIX}ping\` • \`${PREFIX}server\` • \`${PREFIX}userinfo [@user]\``,
-      `**Moderation** (Manage Messages / appropriate permissions)\n\`${PREFIX}purge <1-100>\` • \`${PREFIX}kick @user [reason]\` • \`${PREFIX}ban @user [reason]\` • \`${PREFIX}timeout @user <minutes>\``,
-      `**Setup** (Manage Server)\n\`${PREFIX}setwelcome #channel\` • \`${PREFIX}setlogs #channel\``,
-      "**Channel**\\n\`" + PREFIX + "lock\` • \`" + PREFIX + "unlock\`",
-    ].join("\n\n"), GOLD);
-  }
-
-  if (command === "ping") return reply("PONG", `Gateway latency: **${client.ws.ping}ms**`, GOLD);
-  if (command === "server") return reply("SERVER INTEL", `**Name:** ${message.guild.name}\n**Members:** ${message.guild.memberCount}\n**Created:** <t:${Math.floor(message.guild.createdTimestamp / 1000)}:D>`);
-  if (command === "userinfo") {
-    const target = message.mentions.members.first() || member;
-    return reply("USER INTEL", `**User:** ${target.user.tag}\n**ID:** ${target.id}\n**Joined:** ${target.joinedAt ? `<t:${Math.floor(target.joinedTimestamp / 1000)}:R>` : "Unknown"}`);
-  }
-
-  if (command === "setwelcome" || command === "setlogs") {
-    if (!member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return reply("ACCESS DENIED", "You need **Manage Server** permission.");
-    const channel = message.mentions.channels.first();
-    if (!channel || channel.type !== ChannelType.GuildText) return reply("MISSING CHANNEL", `Mention a text channel: \`${PREFIX}${command} #channel\``);
-    const key = command === "setwelcome" ? "welcomeChannel" : "logChannel";
-    guildSettings(message.guild.id)[key] = channel.id;
-    return reply("CONFIGURATION SAVED", `${command === "setwelcome" ? "Welcome" : "Moderation log"} channel set to ${channel}.`, GOLD);
-  }
-
-  if (["purge", "kick", "ban", "timeout", "lock", "unlock"].includes(command) && !isMod) {
-    return reply("ACCESS DENIED", "You need **Manage Messages** permission to use this command.");
-  }
-
-  if (command === "purge") {
-    const count = Number(args[0]);
-    if (!Number.isInteger(count) || count < 1 || count > 100) return reply("INVALID AMOUNT", `Use \`${PREFIX}purge 1-100\`.`);
-    const deleted = await message.channel.bulkDelete(count, true).catch(() => null);
-    return reply("PURGE COMPLETE", deleted ? `Deleted **${deleted.size}** recent messages.` : "I could not bulk-delete those messages.");
-  }
-
-  if (command === "kick" || command === "ban") {
-    const target = message.mentions.members.first();
-    if (!target) return reply("TARGET REQUIRED", `Mention a member: \`${PREFIX}${command} @user [reason]\``);
-    if (target.id === message.author.id || target.id === client.user.id) return reply("INVALID TARGET", "That target cannot be moderated.");
-    const reason = args.slice(1).join(" ") || "No reason provided";
-    const result = await target[command]({ reason: `${message.author.tag}: ${reason}` }).then(() => true).catch(() => false);
-    if (!result) return reply("ACTION FAILED", "Check my role position and permissions.");
-    await logAction(message.guild, `**Action:** ${command}\n**Target:** ${target.user.tag}\n**Moderator:** ${message.author.tag}\n**Reason:** ${reason}`);
-    return reply("ACTION COMPLETE", `${target.user.tag} was ${command}ed.\n**Reason:** ${reason}`, GOLD);
-  }
-
-  if (command === "timeout") {
-    const target = message.mentions.members.first();
-    const minutes = Number(args[1]);
-    if (!target || !Number.isInteger(minutes) || minutes < 1 || minutes > 40320) return reply("USAGE", `Use \`${PREFIX}timeout @user <minutes>\` (1–40320).`);
-    const ok = await target.timeout(minutes * 60000, `By ${message.author.tag}`).then(() => true).catch(() => false);
-    if (!ok) return reply("ACTION FAILED", "Check my role position and Moderate Members permission.");
-    await logAction(message.guild, `**Action:** timeout\n**Target:** ${target.user.tag}\n**Duration:** ${minutes} minutes\n**Moderator:** ${message.author.tag}`);
-    return reply("TIMEOUT APPLIED", `${target.user.tag} timed out for **${minutes} minutes**.`, GOLD);
-  }
-
-  if (command === "lock" || command === "unlock") {
-    const everyone = message.guild.roles.everyone;
-    const ok = await message.channel.permissionOverwrites.edit(everyone, {
-      SendMessages: command === "unlock" ? null : false
-    }).then(() => true).catch(() => false);
-    if (!ok) return reply("ACTION FAILED", "I need Manage Channels permission.");
-    return reply("CHANNEL UPDATED", command === "lock" ? "This channel is now locked." : "This channel is unlocked.", GOLD);
-  }
-});
-
-client.on("error", error => console.error("Discord client error:", error));
-process.on("unhandledRejection", error => console.error("Unhandled rejection:", error));
-
-client.login(TOKEN);
+const fs=require("node:fs"), path=require("node:path");
+const {Client,GatewayIntentBits,PermissionsBitField,EmbedBuilder,REST,Routes,SlashCommandBuilder,AuditLogEvent,ChannelType}=require("discord.js");
+const TOKEN=process.env.DISCORD_TOKEN, CLIENT_ID=process.env.CLIENT_ID, OWNER_ID=process.env.OWNER_ID||"", DIR=process.env.DATA_DIR||path.join(__dirname,"data");
+if(!TOKEN||!CLIENT_ID) throw new Error("Set DISCORD_TOKEN and CLIENT_ID in Render environment variables.");
+fs.mkdirSync(DIR,{recursive:true});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers]});
+const db=new Map(), joins=new Map();
+const fresh=()=>({enabled:false,whitelist:[],log:null,channels:{},roles:{}});
+function get(id){if(!db.has(id)){let s=fresh();try{s={...s,...JSON.parse(fs.readFileSync(path.join(DIR,id+".json"),"utf8"))}}catch{}db.set(id,s)}return db.get(id)}
+function save(id){fs.writeFileSync(path.join(DIR,id+".json"),JSON.stringify(get(id),null,2))}
+function embed(t,d,c=0xE50914){return new EmbedBuilder().setColor(c).setTitle("乂 VOID GUARDIAN 乂 • "+t).setDescription(d).setFooter({text:"VOID GUARDIAN • Anti-Nuke V2"}).setTimestamp()}
+function safe(g,id){return id===g.ownerId||id===client.user.id||(OWNER_ID&&id===OWNER_ID)||get(g.id).whitelist.includes(id)}
+async function log(g,t,d,c=0xE50914){const id=get(g.id).log,ch=id&&g.channels.cache.get(id);if(ch?.isTextBased())await ch.send({embeds:[embed(t,d,c)]}).catch(()=>{})}
+async function audit(g,type,target){try{const a=await g.fetchAuditLogs({type,limit:8});return a.entries.find(x=>x.target?.id===target&&Date.now()-x.createdTimestamp<15000)||null}catch{return null}}
+function chData(ch){return{name:ch.name,type:ch.type,parentId:ch.parentId,position:ch.rawPosition,topic:ch.topic||null,nsfw:ch.nsfw||false,slow:ch.rateLimitPerUser||0,overwrites:ch.permissionOverwrites?.cache.map(x=>({id:x.id,type:x.type,allow:x.allow.bitfield.toString(),deny:x.deny.bitfield.toString()}))||[]}}
+function saveSnapshot(g){const s=get(g.id);for(const ch of g.channels.cache.values())s.channels[ch.id]=chData(ch);for(const r of g.roles.cache.values())if(r.id!==g.id&&!r.managed)s.roles[r.id]={name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position};save(g.id)}
+async function punish(g,entry,action,target){const id=entry?.executor?.id;if(!id){await log(g,"ATTACK DETECTED","Action: "+action+"\nTarget: "+target+"\nExecutor could not be verified; no ban issued.");return}if(safe(g,id)){await log(g,"TRUSTED ACTION",action+" by <@"+id+">",0xF5C542);return}const m=await g.members.fetch(id).catch(()=>null);const ok=m?.bannable?await m.ban({reason:"VOID GUARDIAN Anti-Nuke V2: unauthorized destructive action"}).then(()=>true).catch(()=>false):false;await log(g,"NUKE ATTACK DETECTED", "Action: "+action+"\nTarget: "+target+"\nExecutor: <@"+id+">\nAuto-ban: "+(ok?"Successful":"Failed — check Ban Members permission and bot role"))}
+async function restoreChannel(g,data){const ovs=data.overwrites.filter(o=>o.id===g.id||g.roles.cache.has(o.id)||g.members.cache.has(o.id)).map(o=>({id:o.id,type:o.type,allow:BigInt(o.allow),deny:BigInt(o.deny)}));const opts={name:data.name,type:data.type,permissionOverwrites:ovs,reason:"VOID GUARDIAN automatic restore"};if(data.parentId&&data.type!==ChannelType.GuildCategory&&g.channels.cache.has(data.parentId))opts.parent=data.parentId;if(data.type===ChannelType.GuildText||data.type===ChannelType.GuildAnnouncement){opts.topic=data.topic||undefined;opts.nsfw=data.nsfw;opts.rateLimitPerUser=data.slow}const made=await g.channels.create(opts);await made.setPosition(data.position).catch(()=>{});return made}
+async function deletedChannel(ch){const g=ch.guild,s=get(g.id);if(!s.enabled)return;const entry=await audit(g,AuditLogEvent.ChannelDelete,ch.id);await punish(g,entry,"CHANNEL/CATEGORY DELETE",ch.name);const data=s.channels[ch.id]||chData(ch);try{const made=await restoreChannel(g,data);s.channels[made.id]=chData(made);delete s.channels[ch.id];save(g.id);await log(g,"CHANNEL RESTORED","Restored: "+made.name,0x22C55E)}catch(e){await log(g,"RESTORE FAILED","Channel: "+ch.name+"\n"+String(e.message).slice(0,250))}}
+async function deletedRole(r){const g=r.guild,s=get(g.id);if(!s.enabled)return;const entry=await audit(g,AuditLogEvent.RoleDelete,r.id);await punish(g,entry,"ROLE DELETE",r.name);const d=s.roles[r.id]||{name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position};try{const made=await g.roles.create({name:d.name,color:d.color,hoist:d.hoist,mentionable:d.mentionable,permissions:BigInt(d.permissions),reason:"VOID GUARDIAN automatic restore"});await made.setPosition(d.position).catch(()=>{});s.roles[made.id]=d;delete s.roles[r.id];save(g.id);await log(g,"ROLE RESTORED","Restored: "+made.name,0x22C55E)}catch(e){await log(g,"RESTORE FAILED","Role: "+r.name+"\n"+String(e.message).slice(0,250))}}
+const cmds=[
+new SlashCommandBuilder().setName("antinuke").setDescription("Automatic Anti-Nuke V2").addSubcommand(x=>x.setName("enable").setDescription("Enable all protection modules")).addSubcommand(x=>x.setName("disable").setDescription("Disable Anti-Nuke")).addSubcommand(x=>x.setName("status").setDescription("Show Anti-Nuke status")),
+new SlashCommandBuilder().setName("whitelist").setDescription("Manage trusted members").addSubcommand(x=>x.setName("add").setDescription("Trust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true))).addSubcommand(x=>x.setName("remove").setDescription("Untrust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true))).addSubcommand(x=>x.setName("list").setDescription("Show trusted members")),
+new SlashCommandBuilder().setName("logs").setDescription("Security logs").addSubcommand(x=>x.setName("setup").setDescription("Use this channel for live logs"))
+].map(x=>x.toJSON());
+client.once("ready",async()=>{console.log("VOID GUARDIAN online: "+client.user.tag);await new REST({version:"10"}).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:cmds});for(const g of client.guilds.cache.values()){await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g)}client.user.setActivity("Anti-Nuke V2 | /antinuke")});
+client.on("guildCreate",async g=>{await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g)});
+client.on("channelCreate",ch=>{if(ch.guild){const s=get(ch.guild.id);s.channels[ch.id]=chData(ch);save(ch.guild.id)}});
+client.on("roleCreate",r=>{const s=get(r.guild.id);s.roles[r.id]={name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position};save(r.guild.id)});
+client.on("channelDelete",deletedChannel);client.on("roleDelete",deletedRole);
+client.on("guildMemberAdd",async m=>{const s=get(m.guild.id);if(!s.enabled)return;if(m.user.bot){const a=await audit(m.guild,AuditLogEvent.BotAdd,m.id),id=a?.executor?.id;if(id&&!safe(m.guild,id)){const actor=await m.guild.members.fetch(id).catch(()=>null);if(actor?.bannable)await actor.ban({reason:"VOID GUARDIAN: unauthorized bot addition"}).catch(()=>{});if(m.bannable)await m.ban({reason:"VOID GUARDIAN: unauthorized bot"}).catch(()=>{});await log(m.guild,"UNAUTHORIZED BOT BLOCKED","Bot: "+m.user.tag+"\nAdded by: <@"+id+">")}else await log(m.guild,"BOT ADD DETECTED","Could not verify bot inviter; review audit log.");return}const now=Date.now(),a=(joins.get(m.guild.id)||[]).filter(t=>now-t<10000);a.push(now);joins.set(m.guild.id,a);if(a.length>=8)await log(m.guild,"RAID DETECTED",a.length+" members joined within 10 seconds.")});
+client.on("interactionCreate",async i=>{if(!i.isChatInputCommand()||!i.guild)return;const g=i.guild,s=get(g.id),sub=i.options.getSubcommand(),owner=i.user.id===g.ownerId||(OWNER_ID&&i.user.id===OWNER_ID);
+if(i.commandName==="antinuke"){if(!owner)return i.reply({embeds:[embed("ACCESS DENIED","Only the server owner can change Anti-Nuke.")],ephemeral:true});if(sub==="status")return i.reply({embeds:[embed("SECURITY STATUS","Anti-Nuke: "+(s.enabled?"ENABLED":"DISABLED")+"\nWhitelist: "+s.whitelist.length+"\nLive logs: "+(s.log?"Configured":"Not configured"),s.enabled?0x22C55E:0xF5C542)]});if(sub==="disable"){s.enabled=false;save(g.id);return i.reply({embeds:[embed("ANTI-NUKE DISABLED","Automatic protection is now off.",0xF5C542)]})}await i.deferReply();const steps=["Initializing quick setup","Checking bot permissions","Saving server structure backup","Activating owner protection","Activating whitelist system","Enabling channel protection","Enabling role and category protection","Activating raid detection","Activating anti-bot protection","Connecting live logs"];const e=embed("ANTI-NUKE V2 SETUP",steps.map(x=>"⬛ "+x).join("\n"));await i.editReply({embeds:[e]});for(let n=0;n<steps.length;n++){if(n===2){await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g)}if(n===9&&!s.log)s.log=i.channelId;e.setDescription(steps.map((x,j)=>(j<=n?"🟩 ":"⬛ ")+x).join("\n"));await i.editReply({embeds:[e]}).catch(()=>{});await new Promise(r=>setTimeout(r,300))}s.enabled=true;save(g.id);e.setTitle("乂 VOID GUARDIAN 乂 • ANTI-NUKE ENABLED").setDescription("🟩 All modules activated.\nUnauthorized destructive action → verified attacker ban → automatic restore.\nOwner protection: ON\nWhitelist: "+s.whitelist.length+"\nLive logs: "+(s.log?"Connected":"Not configured"));return i.editReply({embeds:[e]})}
+if(i.commandName==="whitelist"){if(!owner)return i.reply({embeds:[embed("ACCESS DENIED","Only the server owner can edit whitelist.")],ephemeral:true});if(sub==="list")return i.reply({embeds:[embed("TRUSTED MEMBERS",s.whitelist.length?s.whitelist.map(x=>"<@"+x+">").join("\n"):"No members added.",0xF5C542)]});const u=i.options.getUser("user",true);if(u.id===g.ownerId||u.id===client.user.id)return i.reply({embeds:[embed("PROTECTED","Owner and bot are protected automatically.")],ephemeral:true});if(sub==="add"&&!s.whitelist.includes(u.id))s.whitelist.push(u.id);if(sub==="remove")s.whitelist=s.whitelist.filter(x=>x!==u.id);save(g.id);return i.reply({embeds:[embed("WHITELIST UPDATED",u.tag+(sub==="add"?" is trusted.":" removed from whitelist."),0xF5C542)]})}
+if(i.commandName==="logs"){if(!owner)return i.reply({embeds:[embed("ACCESS DENIED","Only the server owner can configure logs.")],ephemeral:true});s.log=i.channelId;save(g.id);return i.reply({embeds:[embed("LIVE LOGS CONNECTED","Security events will appear in <#"+i.channelId+">.",0x22C55E)]})}});
+client.on("error",e=>console.error(e));process.on("unhandledRejection",e=>console.error(e));client.login(TOKEN);
