@@ -1,29 +1,27 @@
 # 乂 VOID GUARDIAN 乂
 
-Phoenix-themed Discord moderation bot built with Discord.js v14.
+Discord.js v14 Anti-Nuke V2 bot. Slash commands only.
 
-## Prefix
-The default prefix is a single dot: `.`
+## Render environment variables
+- `DISCORD_TOKEN`: bot token (never commit it)
+- `CLIENT_ID`: Discord application ID
+- `OWNER_ID`: optional extra owner account ID
+- `DATA_DIR`: optional persistent storage path; attach a Render persistent disk and set this path if you want saved whitelist and structure snapshots to survive restarts.
 
-## Commands
-- `.help`, `.ping`, `.server`, `.userinfo [@user]`
-- `.purge <1-100>`
-- `.kick @user [reason]`
-- `.ban @user [reason]`
-- `.timeout @user <minutes>`
-- `.lock`, `.unlock`
-- `.setwelcome #channel`
-- `.setlogs #channel`
-- `.upload all emojis` (requires individual image files in the `emojis/` folder)
+Build command: `npm install`
+Start command: `npm start`
 
-## Render deployment
-Create a **Background Worker** from this repository:
-- Build command: `npm install`
-- Start command: `npm start`
-- Environment variable: `DISCORD_TOKEN` = your newly reset Discord bot token
-- Optional environment variable: `PREFIX` = `.`
+## Slash commands
+- `/antinuke enable` — animated setup, saves server structure snapshots, enables automatic protection.
+- `/antinuke disable`
+- `/antinuke status`
+- `/whitelist add user`
+- `/whitelist remove user`
+- `/whitelist list`
+- `/logs setup` — sets the current channel as the live security log channel.
 
-## Discord Developer Portal
-Enable **Message Content Intent** and **Server Members Intent**. Grant only the permissions needed by enabled commands, including View Channels, Send Messages, Embed Links, Read Message History, Manage Messages, Kick Members, Ban Members, Moderate Members, Manage Channels and Manage Expressions for emoji uploads.
+## Required Discord configuration
+Enable **Server Members Intent** in the Developer Portal. Invite the bot with the `bot` and `applications.commands` scopes. Grant View Audit Log, Ban Members, Manage Channels, Manage Roles, View Channels, Send Messages, and Embed Links. Put the bot's highest role above roles it must manage.
 
-Never commit your real bot token. Store it only as a private Render environment variable.
+## Notes
+Discord audit logs can arrive late or be unavailable. The bot only bans an executor when it can identify that executor from a recent matching audit-log entry. Deleted channel/category/role structures are recreated from saved snapshots; Discord does not allow restoring deleted messages or guaranteeing every unsupported channel setting. Use a persistent Render disk for durable snapshots and whitelist data.
