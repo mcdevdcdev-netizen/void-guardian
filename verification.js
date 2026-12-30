@@ -21,7 +21,7 @@ function install(client,{get,save,OWNER_ID}) {
   function owner(i){return i.user.id===i.guild.ownerId||(OWNER_ID&&i.user.id===OWNER_ID)}
   function makePanel(){return {embeds:[new EmbedBuilder().setColor(0x171717).setTitle("乂 VOID GUARDIAN 乂 • SERVER VERIFICATION").setDescription("**Welcome to the server.**\n\nPress the button below to complete the security check. You must solve a short CAPTCHA before receiving access.\n\n<:green_check:1581300414131867779> Human verification\n<:green_check:1581300414131867779> Anti-bot protection\n<:green_check:1581300414131867779> Secure role assignment").setFooter({text:"VOID GUARDIAN • Verification System"})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("vg_verify_start").setLabel("Verify Account").setStyle(ButtonStyle.Success))]}}
   function math(){const a=2+Math.floor(Math.random()*8),b=1+Math.floor(Math.random()*8);return {question:a+" + "+b,answer:String(a+b)}}
-  async function log(g,text){const s=cfg(g.id),id=get(g.id).log||get(g.id).raidLog,ch=id&&g.channels.cache.get(id);if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x22C55E).setTitle("乂 VOID GUARDIAN 乂 • VERIFICATION").setDescription(text).setTimestamp()}).catch(()=>{})}
+  async function log(g,text){const s=cfg(g.id),id=get(g.id).log||get(g.id).raidLog,ch=id&&g.channels.cache.get(id);if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x22C55E).setTitle("乂 VOID GUARDIAN 乂 • VERIFICATION").setDescription(text).setTimestamp()]}).catch(()=>{})}
   client.on("guildMemberAdd",async member=>{
     const s=cfg(member.guild.id);if(!s.enabled||!s.unverifiedRole)return;
     const role=member.guild.roles.cache.get(s.unverifiedRole);if(!role)return;
