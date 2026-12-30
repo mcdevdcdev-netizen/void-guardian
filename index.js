@@ -7,7 +7,7 @@ const { commands: punishmentCommands, install: installPunishment } = require("./
 const { commands: securityPlusCommands, install: installSecurityPlus } = require("./securityextras");
 const { commands: guardCommands, install: installGuard } = require("./securityguard");
 const fs=require("node:fs"), path=require("node:path");
-const {Client,GatewayIntentBits,PermissionsBitField,EmbedBuilder,REST,Routes,SlashCommandBuilder,AuditLogEvent,ChannelType,AutoModerationRuleTriggerType,AutoModerationRuleEventType,AutoModerationActionType,AutoModerationActionExecution}=require("discord.js");
+const {Client,GatewayIntentBits,PermissionsBitField,EmbedBuilder,REST,Routes,SlashCommandBuilder,AuditLogEvent,ChannelType,AutoModerationRuleTriggerType,AutoModerationRuleEventType,AutoModerationActionType,AutoModerationActionExecution,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
 const TOKEN=process.env.DISCORD_TOKEN, CLIENT_ID=process.env.CLIENT_ID, OWNER_ID=process.env.OWNER_ID||"", DIR=process.env.DATA_DIR||path.join(__dirname,"data");
 if(!TOKEN||!CLIENT_ID) throw new Error("Set DISCORD_TOKEN and CLIENT_ID in Render environment variables.");
 fs.mkdirSync(DIR,{recursive:true});
@@ -74,6 +74,7 @@ const cmds=[
 new SlashCommandBuilder().setName("antinuke").setDescription("Automatic Anti-Nuke V2").addSubcommand(x=>x.setName("enable").setDescription("Enable all protection modules")).addSubcommand(x=>x.setName("disable").setDescription("Disable Anti-Nuke")).addSubcommand(x=>x.setName("status").setDescription("Show Anti-Nuke status")),
 new SlashCommandBuilder().setName("whitelist").setDescription("Manage trusted members").addSubcommand(x=>x.setName("add").setDescription("Trust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true))).addSubcommand(x=>x.setName("remove").setDescription("Untrust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true))).addSubcommand(x=>x.setName("list").setDescription("Show trusted members")),
 new SlashCommandBuilder().setName("logs").setDescription("Security logs").addSubcommand(x=>x.setName("setup").setDescription("Use this channel for live logs")),
+new SlashCommandBuilder().setName("help").setDescription("Open the VOID GUARDIAN custom help menu"),
 new SlashCommandBuilder().setName("automod").setDescription("VOID GUARDIAN AutoMod V2").addSubcommand(x=>x.setName("setup").setDescription("Create native AutoMod protections")).addSubcommand(x=>x.setName("enable").setDescription("Enable existing AutoMod rules")).addSubcommand(x=>x.setName("disable").setDescription("Disable VOID GUARDIAN AutoMod rules")).addSubcommand(x=>x.setName("status").setDescription("Show AutoMod status and rule counts")).addSubcommand(x=>x.setName("config").setDescription("Show configured protection groups")).addSubcommand(x=>x.setName("logs").setDescription("Set this channel for AutoMod alerts")),
 ...antiRaidCommands,
 ...advancedSecurityCommands,
@@ -89,7 +90,34 @@ client.on("channelCreate",ch=>{if(ch.guild){const s=get(ch.guild.id);s.channels[
 client.on("roleCreate",r=>{const s=get(r.guild.id);s.roles[r.id]={name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position};save(r.guild.id)});
 client.on("channelDelete",deletedChannel);client.on("roleDelete",deletedRole);
 client.on("guildMemberAdd",async m=>{const s=get(m.guild.id);if(!s.enabled)return;if(m.user.bot){const a=await audit(m.guild,AuditLogEvent.BotAdd,m.id),id=a?.executor?.id;if(id&&!safe(m.guild,id)){const actor=await m.guild.members.fetch(id).catch(()=>null);if(actor?.bannable)await actor.ban({reason:"VOID GUARDIAN: unauthorized bot addition"}).catch(()=>{});if(m.bannable)await m.ban({reason:"VOID GUARDIAN: unauthorized bot"}).catch(()=>{});await log(m.guild,"UNAUTHORIZED BOT BLOCKED","Bot: "+m.user.tag+"\nAdded by: <@"+id+">")}else await log(m.guild,"BOT ADD DETECTED","Could not verify bot inviter; review audit log.");return}const now=Date.now(),a=(joins.get(m.guild.id)||[]).filter(t=>now-t<10000);a.push(now);joins.set(m.guild.id,a);if(a.length>=8)await log(m.guild,"RAID DETECTED",a.length+" members joined within 10 seconds.")});
-client.on("interactionCreate",async i=>{if(!i.isChatInputCommand()||!i.guild)return;const g=i.guild,s=get(g.id),sub=i.options.getSubcommand(),owner=i.user.id===g.ownerId||(OWNER_ID&&i.user.id===OWNER_ID);
+const HELP_PAGES=[
+{title:"HOME • SECURITY COMMAND CENTER",body:"<a:config:1581298831260254241> **VOID GUARDIAN**\nAdvanced Discord server protection and moderation.\n\n<:green_check:1581300414131867779> Anti-Nuke V2\n<:green_check:1581300414131867779> Anti-Raid Protection\n<:green_check:1581300414131867779> Advanced Security\n<:green_check:1581300414131867779> Verification System\n<:green_check:1581300414131867779> Security Monitoring\n\nUse the buttons below to browse command categories."},
+{title:"ANTI-NUKE & ANTI-RAID",body:"**Anti-Nuke**\n/antinuke enable • /antinuke disable • /antinuke status\n/whitelist add • /whitelist remove • /whitelist list\n\n**Anti-Raid**\n/antiraid setup • /antiraid enable • /antiraid disable\n/antiraid status • /antiraid config • /antiraid threshold\n/antiraid lockdown • /antiraid unlock • /antiraid logs • /antiraid test\n/antiraid-whitelist add • remove • list"},
+{title:"SECURITY & MONITORING",body:"**Advanced Security**\n/security setup • /security enable • /security disable\n/security status • /security scan\n\n**Security Monitoring**\n/monitor setup • /monitor enable • /monitor disable\n/monitor status • /monitor scan • /monitor logs\n\n**Extra Guard**\n/guard setup • /guard status • /guard disable"},
+{title:"AUTOMOD & VERIFICATION",body:"**Native AutoMod**\n/automod setup • /automod enable • /automod disable\n/automod status • /automod config • /automod logs\n\n**Verification**\n/verification setup • /verification status\n/verification disable • /verification panel"},
+{title:"MODERATION & BACKUP",body:"**Punishment**\n/punish warn • timeout • untimeout\n/punish kick • ban • unban\n/punish warnings • clearwarnings\n\n**Security Plus**\n/securityplus setup • /securityplus status\n/securityplus backup • /securityplus restore\n\n**Logs**\n/logs setup"}
+];
+function helpPayload(page){
+const p=HELP_PAGES[page],e=embed(p.title,p.body,0x171717).setFooter({text:"乂 VOID GUARDIAN 乂 • Page "+(page+1)+"/"+HELP_PAGES.length+" • Use buttons to navigate"});
+const row=new ActionRowBuilder().addComponents(
+new ButtonBuilder().setCustomId("vghelp:first").setLabel("Home").setEmoji("<a:config:1581298831260254241>").setStyle(ButtonStyle.Secondary).setDisabled(page===0),
+new ButtonBuilder().setCustomId("vghelp:prev").setLabel("Back").setEmoji("<:1stplace:1581299164925665381>").setStyle(ButtonStyle.Secondary).setDisabled(page===0),
+new ButtonBuilder().setCustomId("vghelp:next").setLabel("Next").setEmoji("<a:online:1581298615928885379>").setStyle(ButtonStyle.Primary).setDisabled(page===HELP_PAGES.length-1),
+new ButtonBuilder().setCustomId("vghelp:close").setLabel("Close").setEmoji("<:red_x:1581997772964499490>").setStyle(ButtonStyle.Danger)
+);
+return {embeds:[e],components:[row]};
+}
+client.on("interactionCreate",async i=>{
+if(i.isButton()&&i.customId.startsWith("vghelp:")){
+const current=Number(i.message.embeds[0]?.footer?.text?.match(/Page (\d+)\//)?.[1]||1)-1;
+const action=i.customId.split(":")[1];
+if(action==="close")return i.update({components:[],embeds:[embed("HELP MENU CLOSED","Run **/help** to open the command menu again.",0x555555)]});
+const next=action==="first"?0:action==="prev"?Math.max(0,current-1):Math.min(HELP_PAGES.length-1,current+1);
+return i.update(helpPayload(next));
+}
+if(!i.isChatInputCommand()||!i.guild)return;
+const g=i.guild,s=get(g.id),sub=i.options.getSubcommand(false),owner=i.user.id===g.ownerId||(OWNER_ID&&i.user.id===OWNER_ID);
+if(i.commandName==="help")return i.reply({...helpPayload(0),ephemeral:true});
 
 if(i.commandName==="automod"){
  if(!owner)return i.reply({embeds:[embed("ACCESS DENIED","Only the server owner can configure AutoMod.")],ephemeral:true});
