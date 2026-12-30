@@ -73,7 +73,9 @@ function install(client,{get,save,OWNER_ID}) {
       return reply(i,"WARNINGS CLEARED","Cleared warning history for <@"+user.id+">.");
     }
     const target=await g.members.fetch(user.id).catch(()=>null);
-    const actor=await g.members.fetch(i.user.id).catch(()=>null);\n    const blocked=protectedTarget(g,actor,target);
+    const actor=await g.members.fetch(i.user.id).catch(()=>null);
+    if(!actor)return reply(i,"ACTION BLOCKED","Could not verify your server member permissions. Try again.",false);
+    const blocked=protectedTarget(g,actor,target);
     if(blocked)return reply(i,"ACTION BLOCKED",blocked,false);
     if(sub==="warn"){
       const s=state(g.id),rows=s.punishmentWarnings[user.id]||(s.punishmentWarnings[user.id]=[]);
