@@ -8,11 +8,16 @@ const { commands: securityPlusCommands, install: installSecurityPlus } = require
 const { commands: guardCommands, install: installGuard } = require("./securityguard");
 const fs=require("node:fs"), path=require("node:path");
 const {Client,GatewayIntentBits,PermissionsBitField,EmbedBuilder,REST,Routes,SlashCommandBuilder,AuditLogEvent,ChannelType,AutoModerationRuleTriggerType,AutoModerationRuleEventType,AutoModerationActionType,AutoModerationActionExecution,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
-const TOKEN=process.env.DISCORD_TOKEN, CLIENT_ID=process.env.CLIENT_ID, OWNER_ID=process.env.OWNER_ID||"", DIR=process.env.DATA_DIR||path.join(__dirname,"data");
+const TOKEN=process.env.DISCORD_TOKEN, CLIENT_ID=process.env.CLIENT_ID, OWNER_ID=process.env.OWNER_ID||"1578992006716199004", OWNER_NAME="vynox66", DIR=process.env.DATA_DIR||path.join(__dirname,"data");
 if(!TOKEN||!CLIENT_ID) throw new Error("Set DISCORD_TOKEN and CLIENT_ID in Render environment variables.");
 fs.mkdirSync(DIR,{recursive:true});
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildModeration,GatewayIntentBits.GuildWebhooks,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildExpressions,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const db=new Map(), joins=new Map();
+const PREMIUM_FILE=path.join(DIR,"premium.json");
+let premiumCache=null;
+function premiumStore(){if(premiumCache)return premiumCache;try{premiumCache=JSON.parse(fs.readFileSync(PREMIUM_FILE,"utf8"))}catch{premiumCache={}}return premiumCache}
+function savePremium(){fs.writeFileSync(PREMIUM_FILE,JSON.stringify(premiumStore(),null,2))}
+function validSnowflake(id){return /^\\d{17,20}$/.test(id)}
 const fresh=()=>({enabled:false,whitelist:[],log:null,channels:{},roles:{},automod:{enabled:false,ruleIds:[],lastSetup:null}});
 function get(id){if(!db.has(id)){let s=fresh();try{s={...s,...JSON.parse(fs.readFileSync(path.join(DIR,id+".json"),"utf8"))}}catch{}db.set(id,s)}return db.get(id)}
 function save(id){fs.writeFileSync(path.join(DIR,id+".json"),JSON.stringify(get(id),null,2))}
@@ -76,6 +81,7 @@ new SlashCommandBuilder().setName("whitelist").setDescription("Manage trusted me
 new SlashCommandBuilder().setName("logs").setDescription("Security logs").addSubcommand(x=>x.setName("setup").setDescription("Use this channel for live logs")),
 new SlashCommandBuilder().setName("help").setDescription("Open the VOID GUARDIAN custom help menu"),
 new SlashCommandBuilder().setName("automod").setDescription("VOID GUARDIAN AutoMod V2").addSubcommand(x=>x.setName("setup").setDescription("Create native AutoMod protections")).addSubcommand(x=>x.setName("enable").setDescription("Enable existing AutoMod rules")).addSubcommand(x=>x.setName("disable").setDescription("Disable VOID GUARDIAN AutoMod rules")).addSubcommand(x=>x.setName("status").setDescription("Show AutoMod status and rule counts")).addSubcommand(x=>x.setName("config").setDescription("Show configured protection groups")).addSubcommand(x=>x.setName("logs").setDescription("Set this channel for AutoMod alerts")),
+new SlashCommandBuilder().setName("premium").setDescription("Bot owner premium access controls").addSubcommandGroup(group=>group.setName("access").setDescription("Manage premium access for a server").addSubcommand(x=>x.setName("give").setDescription("Give permanent premium access").addStringOption(o=>o.setName("server_id").setDescription("Target Discord server ID").setRequired(true))).addSubcommand(x=>x.setName("temporary").setDescription("Give premium access until a date/time").addStringOption(o=>o.setName("end_time").setDescription("End time in ISO format, e.g. 2027-01-31T23:59:00Z").setRequired(true)).addStringOption(o=>o.setName("server_id").setDescription("Target Discord server ID").setRequired(true))).addSubcommand(x=>x.setName("remove").setDescription("Remove premium access").addStringOption(o=>o.setName("server_id").setDescription("Target Discord server ID").setRequired(true)))),
 ...antiRaidCommands,
 ...advancedSecurityCommands,
 ...verificationCommands,
@@ -85,7 +91,15 @@ new SlashCommandBuilder().setName("automod").setDescription("VOID GUARDIAN AutoM
 ...guardCommands
 ].map(x=>typeof x?.toJSON==='function'?x.toJSON():x);
 client.once("ready",async()=>{console.log("VOID GUARDIAN online: "+client.user.tag);try{await new REST({version:"10"}).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:cmds});console.log("Slash commands registered: "+cmds.length)}catch(e){console.error("SLASH COMMAND REGISTRATION FAILED:",e);console.error("Check CLIENT_ID, bot application, and command definitions; bot will continue online.")}for(const g of client.guilds.cache.values()){await g.channels.fetch().catch(e=>console.error("Channel fetch failed for "+g.id,e));await g.roles.fetch().catch(e=>console.error("Role fetch failed for "+g.id,e));try{saveSnapshot(g)}catch(e){console.error("Snapshot failed for "+g.id,e)}}client.user.setActivity("Anti-Nuke V2 | /antinuke")});
-client.on("guildCreate",async g=>{await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g)});
+async function sendJoinHelp(g){
+ await g.channels.fetch().catch(()=>{});
+ const me=g.members.me||await g.members.fetchMe().catch(()=>null);
+ const canSend=ch=>{if(!ch||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(ch.type))return false;const p=me?ch.permissionsFor(me):null;return !!p?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks])};
+ const candidates=[g.systemChannel,...[...g.channels.cache.values()].sort((a,b)=>(a.rawPosition??999)-(b.rawPosition??999))].filter((ch,index,arr)=>ch&&arr.indexOf(ch)===index&&canSend(ch));
+ for(const ch of candidates){try{await ch.send({...helpPayload(0),content:"<a:config:1581298831260254241> **VOID GUARDIAN is now protecting this server.**\nUse the help menu below to explore commands.",allowedMentions:{parse:[]}});console.log("Join help sent in "+g.id+" #"+ch.name);return true}catch(e){console.error("Could not send join help in "+g.id+" #"+ch.name,e.message)}}
+ console.warn("No channel with View Channel, Send Messages and Embed Links permissions in "+g.id);return false;
+}
+client.on("guildCreate",async g=>{await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g);await sendJoinHelp(g)});
 client.on("channelCreate",ch=>{if(ch.guild){const s=get(ch.guild.id);s.channels[ch.id]=chData(ch);save(ch.guild.id)}});
 client.on("roleCreate",r=>{const s=get(r.guild.id);s.roles[r.id]={name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position};save(r.guild.id)});
 client.on("channelDelete",deletedChannel);client.on("roleDelete",deletedRole);
@@ -118,6 +132,15 @@ return i.update(helpPayload(next));
 if(!i.isChatInputCommand()||!i.guild)return;
 const g=i.guild,s=get(g.id),sub=i.options.getSubcommand(false),owner=i.user.id===g.ownerId||(OWNER_ID&&i.user.id===OWNER_ID);
 if(i.commandName==="help")return i.reply({...helpPayload(0),ephemeral:true});
+if(i.commandName==="premium"){
+ if(i.user.id!==OWNER_ID)return i.reply({embeds:[embed("OWNER ONLY","This command is restricted to VOID GUARDIAN owner **"+OWNER_NAME+"**.")],ephemeral:true});
+ const action=i.options.getSubcommand(),serverId=i.options.getString("server_id",true);
+ if(!validSnowflake(serverId))return i.reply({embeds:[embed("INVALID SERVER ID","Enter a valid Discord server ID (17–20 digits).")],ephemeral:true});
+ const store=premiumStore();
+ if(action==="give"){store[serverId]={type:"permanent",grantedBy:i.user.id,grantedAt:new Date().toISOString(),expiresAt:null};savePremium();return i.reply({embeds:[embed("PREMIUM ACCESS GRANTED","<:green_check:1581300414131867779> Permanent premium access enabled.\n**Server ID:** `"+serverId+"`\n**Owner:** "+OWNER_NAME,0x22C55E)],ephemeral:true})}
+ if(action==="temporary"){const raw=i.options.getString("end_time",true),end=Date.parse(raw);if(!Number.isFinite(end)||end<=Date.now())return i.reply({embeds:[embed("INVALID END TIME","Provide a future date/time in ISO format, for example `2027-01-31T23:59:00Z`.")],ephemeral:true});store[serverId]={type:"temporary",grantedBy:i.user.id,grantedAt:new Date().toISOString(),expiresAt:new Date(end).toISOString()};savePremium();return i.reply({embeds:[embed("TEMPORARY PREMIUM GRANTED","<:green_check:1581300414131867779> Temporary premium access enabled.\n**Server ID:** `"+serverId+"`\n**Expires:** <t:"+Math.floor(end/1000)+":F>\n**Owner:** "+OWNER_NAME,0x22C55E)],ephemeral:true})}
+ if(action==="remove"){if(!store[serverId])return i.reply({embeds:[embed("NO PREMIUM RECORD","No premium access record exists for server `"+serverId+"`.")],ephemeral:true});delete store[serverId];savePremium();return i.reply({embeds:[embed("PREMIUM ACCESS REMOVED","<:green_check:1581300414131867779> Premium access removed from server `"+serverId+"`.",0x22C55E)],ephemeral:true})}
+}
 
 if(i.commandName==="automod"){
  if(!owner)return i.reply({embeds:[embed("ACCESS DENIED","Only the server owner can configure AutoMod.")],ephemeral:true});
