@@ -1,12 +1,12 @@
 const {SlashCommandBuilder,PermissionsBitField,ChannelType}=require("discord.js");
 const commands=[new SlashCommandBuilder().setName("securityplus").setDescription("Additional VOID GUARDIAN protections").addSubcommand(s=>s.setName("setup").setDescription("Enable anti-spam, anti-alt and webhook monitoring")).addSubcommand(s=>s.setName("status").setDescription("Show additional protection status")).addSubcommand(s=>s.setName("backup").setDescription("Save current server structure snapshot")).addSubcommand(s=>s.setName("restore").setDescription("Recreate missing channels and roles from last snapshot"))].map(x=>x.toJSON());
-function install(client,{get,save,OWNER_ID}) {
+function install(client,{get,save,OWNER_ID,hasPremium=()=>false}) {
  const spam=new Map(), defaults={securityPlus:{enabled:false,antiSpam:true,antiAlt:true,webhookMonitor:true,accountAgeDays:7,spamLimit:6,spamWindowMs:7000}};
  const state=id=>{const s=get(id);if(!s.securityPlus)s.securityPlus={...defaults.securityPlus};return s.securityPlus};
  const owner=i=>i.user.id===i.guild.ownerId|| (!!OWNER_ID&&i.user.id===OWNER_ID);
  const log=async(g,title,description)=>{const s=get(g.id),id=s.monitorLog||s.log||s.raidLog,ch=id&&g.channels.cache.get(id);if(ch?.isTextBased())await ch.send({embeds:[{color:0xE50914,title:"乂 VOID GUARDIAN 乂 • "+title,description,timestamp:new Date().toISOString(),footer:{text:"SECURITY PLUS"}}]}).catch(()=>{});};
  client.on("messageCreate",async m=>{
-  if(!m.guild||m.author.bot)return;const cfg=state(m.guild.id);if(!cfg.enabled||!cfg.antiSpam)return;
+  if(!m.guild||m.author.bot)return;const cfg=state(m.guild.id);if(!hasPremium(m.guild.id)||!cfg.enabled||!cfg.antiSpam)return;
   const now=Date.now(),key=m.guild.id+":"+m.author.id,arr=(spam.get(key)||[]).filter(t=>now-t<cfg.spamWindowMs);arr.push(now);spam.set(key,arr);
   if(arr.length<cfg.spamLimit)return;
   spam.set(key,[]);const member=m.member;if(!member||member.id===m.guild.ownerId||member.id===client.user.id)return;
@@ -19,14 +19,14 @@ Messages: ${arr.length} in ${cfg.spamWindowMs/1000} seconds
 Action: 5-minute timeout.`);
  });
  client.on("guildMemberAdd",async m=>{
-  const cfg=state(m.guild.id);if(!cfg.enabled||!cfg.antiAlt||m.user.bot)return;
+  const cfg=state(m.guild.id);if(!hasPremium(m.guild.id)||!cfg.enabled||!cfg.antiAlt||m.user.bot)return;
   const age=Date.now()-m.user.createdTimestamp;if(age<cfg.accountAgeDays*86400000)await log(m.guild,"NEW ACCOUNT ALERT",`Member: <@${m.id}>
 Account age: ${Math.max(0,Math.floor(age/86400000))} day(s)
 Threshold: ${cfg.accountAgeDays} days
 Action: alert only; no automatic kick.`);
  });
  client.on("webhookUpdate",async ch=>{
-  if(!ch.guild)return;const cfg=state(ch.guild.id);if(!cfg.enabled||!cfg.webhookMonitor)return;
+  if(!ch.guild)return;const cfg=state(ch.guild.id);if(!hasPremium(ch.guild.id)||!cfg.enabled||!cfg.webhookMonitor)return;
   let entry=null;try{const logs=await ch.guild.fetchAuditLogs({type:50,limit:5});entry=logs.entries.find(e=>Date.now()-e.createdTimestamp<15000&&(!e.extra?.channel||e.extra.channel.id===ch.id));}catch{}
   const actor=entry?.executorId;const trusted=actor===ch.guild.ownerId||actor===client.user.id||(OWNER_ID&&actor===OWNER_ID)||get(ch.guild.id).whitelist?.includes(actor);
   await log(ch.guild,trusted?"WEBHOOK CHANGE":"UNTRUSTED WEBHOOK CHANGE",`Channel: <#${ch.id}>
@@ -35,7 +35,7 @@ Review webhook list. No webhook was deleted automatically.`);
  });
  client.on("interactionCreate",async i=>{
   if(!i.isChatInputCommand()||i.commandName!=="securityplus"||!i.guild)return;
-  const cfg=state(i.guild.id),sub=i.options.getSubcommand();if(!owner(i))return i.reply({content:"Only the server owner can configure Security Plus.",ephemeral:true});
+  const cfg=state(i.guild.id),sub=i.options.getSubcommand();if(!owner(i))return i.reply({content:"Only the server owner can configure Security Plus.",ephemeral:true});if(sub!=="status"&&sub!=="disable"&&!hasPremium(i.guild.id))return i.reply({content:"<:red_x:1581997772964499490> **PREMIUM REQUIRED**\nSecurity Plus is a VOID GUARDIAN Premium feature. Ask the bot owner to grant premium access to this server.",ephemeral:true});
   if(sub==="setup"){cfg.enabled=true;save(i.guild.id);return i.reply({content:`**VOID GUARDIAN SECURITY PLUS ENABLED**
 Anti-Spam: ACTIVE (6 messages / 7 seconds → 5-minute timeout)
 Anti-Alt: ACTIVE (accounts younger than 7 days are logged; alert only)
