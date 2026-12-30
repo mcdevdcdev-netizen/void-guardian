@@ -9,7 +9,7 @@ const { commands: guardCommands, install: installGuard } = require("./securitygu
 const fs=require("node:fs"), path=require("node:path");
 const {Client,GatewayIntentBits,PermissionsBitField,EmbedBuilder,REST,Routes,SlashCommandBuilder,AuditLogEvent,ChannelType,AutoModerationRuleTriggerType,AutoModerationRuleEventType,AutoModerationActionType,AutoModerationActionExecution,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
 const TOKEN=process.env.DISCORD_TOKEN, CLIENT_ID=process.env.CLIENT_ID, OWNER_ID=process.env.OWNER_ID||"1578992006716199004", OWNER_NAME="vynox66", DIR=process.env.DATA_DIR||path.join(__dirname,"data");
-if(!TOKEN||!CLIENT_ID) throw new Error("Set DISCORD_TOKEN and CLIENT_ID in Render environment variables.");
+if(!TOKEN||!CLIENT_ID) throw new Error("Set DISCORD_TOKEN and CLIENT_ID in Railway environment variables.");
 fs.mkdirSync(DIR,{recursive:true});
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildModeration,GatewayIntentBits.GuildWebhooks,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildExpressions,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const db=new Map(), joins=new Map();
@@ -36,13 +36,12 @@ async function deletedRole(r){const g=r.guild,s=get(g.id);if(!s.enabled||!hasPre
 const AUTOMOD_KEYWORDS=[
 "free nitro","nitro giveaway","claim nitro","discord nitro free","steam gift","free robux","free minecraft account","crypto giveaway","double your money","send bitcoin","wallet verification","verify your wallet","seed phrase","recovery phrase","private key","connect your wallet","claim your reward","you won a prize","limited time reward","click to claim","urgent account verification","account will be disabled","account suspended","security alert verify","discord support team","discord staff here","official discord moderator","password reset required","login to verify","confirm your password","enter your password","token grabber","discord token","grab your token","qr code login","scan this qr","fake nitro","nitro generator","free nitro generator","steamcommunity gift","steamcommunity bonus","gift inventory","free gift link","airdrop claim","claim airdrop","guaranteed profit","investment opportunity","double crypto","send us your crypto","recover your funds","payment failed verify","billing issue verify","your account is locked","your account is hacked","suspicious login detected","verify immediately","act now","click this link","visit my website","join my server for reward","mass invite","server partnership spam","dm me for nitro","dm for free","free followers","free subscribers","free likes","free views","buy followers","buy members","cheap nitro","cheap accounts","account marketplace","sell discord account","discord account for sale","boosting service","free boost","server boost giveaway","steam key giveaway","free game key","free gift card","gift card generator","paypal refund claim","cashapp giveaway","bank details required","card details required","one time password","otp verification","send otp","share your code","verification code required","support ticket payment","moderator application fee","staff recruitment fee","download this file","run this program","disable antivirus","suspicious attachment","malware download","phishing website","fake login page","impersonation account","official announcement reward"
 ];
+// Discord allows a limited number of AutoMod rules per server. Reserve 3 slots
+// for native spam, mention-spam and preset filters; use the other 3 for all keywords.
 const AUTOMOD_GROUPS=[
- {name:"VG • Scam & Giveaway Filter",words:AUTOMOD_KEYWORDS.slice(0,17)},
- {name:"VG • Phishing & Credential Filter",words:AUTOMOD_KEYWORDS.slice(17,34)},
- {name:"VG • Fake Nitro & Gift Filter",words:AUTOMOD_KEYWORDS.slice(34,51)},
- {name:"VG • Crypto & Payment Scam Filter",words:AUTOMOD_KEYWORDS.slice(51,68)},
- {name:"VG • Spam & Advertisement Filter",words:AUTOMOD_KEYWORDS.slice(68,85)},
- {name:"VG • Account & Malware Scam Filter",words:AUTOMOD_KEYWORDS.slice(85,100)}
+ {name:"VG • Scam & Giveaway Filter",words:AUTOMOD_KEYWORDS.slice(0,34)},
+ {name:"VG • Phishing & Credential Filter",words:AUTOMOD_KEYWORDS.slice(34,67)},
+ {name:"VG • Spam & Malware Filter",words:AUTOMOD_KEYWORDS.slice(67)}
 ];
 async function setupAutoMod(g){
  const s=get(g.id), results={created:[],skipped:[],failed:[]};
@@ -91,7 +90,7 @@ new SlashCommandBuilder().setName("premium").setDescription("Bot owner premium a
 ...securityPlusCommands,
 ...guardCommands
 ].map(x=>typeof x?.toJSON==='function'?x.toJSON():x);
-client.once("ready",async()=>{console.log("VOID GUARDIAN online: "+client.user.tag);try{await new REST({version:"10"}).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:cmds});console.log("Slash commands registered: "+cmds.length)}catch(e){console.error("SLASH COMMAND REGISTRATION FAILED:",e);console.error("Check CLIENT_ID, bot application, and command definitions; bot will continue online.")}for(const g of client.guilds.cache.values()){await g.channels.fetch().catch(e=>console.error("Channel fetch failed for "+g.id,e));await g.roles.fetch().catch(e=>console.error("Role fetch failed for "+g.id,e));try{saveSnapshot(g)}catch(e){console.error("Snapshot failed for "+g.id,e)}}client.user.setActivity("Anti-Nuke V2 | /antinuke")});
+client.once("clientReady",async()=>{console.log("VOID GUARDIAN online: "+client.user.tag);try{await new REST({version:"10"}).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:cmds});console.log("Slash commands registered: "+cmds.length)}catch(e){console.error("SLASH COMMAND REGISTRATION FAILED:",e);console.error("Check CLIENT_ID, bot application, and command definitions; bot will continue online.")}for(const g of client.guilds.cache.values()){await g.channels.fetch().catch(e=>console.error("Channel fetch failed for "+g.id,e));await g.roles.fetch().catch(e=>console.error("Role fetch failed for "+g.id,e));try{saveSnapshot(g)}catch(e){console.error("Snapshot failed for "+g.id,e)}}client.user.setActivity("Anti-Nuke V2 | /antinuke")});
 async function sendJoinHelp(g){
  await g.channels.fetch().catch(()=>{});
  const me=g.members.me||await g.members.fetchMe().catch(()=>null);
