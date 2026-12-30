@@ -17,7 +17,7 @@ const PREMIUM_FILE=path.join(DIR,"premium.json");
 let premiumCache=null;
 function premiumStore(){if(premiumCache)return premiumCache;try{premiumCache=JSON.parse(fs.readFileSync(PREMIUM_FILE,"utf8"))}catch{premiumCache={}}return premiumCache}
 function savePremium(){fs.writeFileSync(PREMIUM_FILE,JSON.stringify(premiumStore(),null,2))}
-function validSnowflake(id){return /^\\d{17,20}$/.test(id)}
+function validSnowflake(id){return /^\d{17,20}$/.test(id)}
 const fresh=()=>({enabled:false,whitelist:[],log:null,channels:{},roles:{},automod:{enabled:false,ruleIds:[],lastSetup:null}});
 function get(id){if(!db.has(id)){let s=fresh();try{s={...s,...JSON.parse(fs.readFileSync(path.join(DIR,id+".json"),"utf8"))}}catch{}db.set(id,s)}return db.get(id)}
 function save(id){fs.writeFileSync(path.join(DIR,id+".json"),JSON.stringify(get(id),null,2))}
