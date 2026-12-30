@@ -83,7 +83,7 @@ new SlashCommandBuilder().setName("automod").setDescription("VOID GUARDIAN AutoM
 ...punishmentCommands,
 ...securityPlusCommands,
 ...guardCommands
-].map(x=>x.toJSON());
+].map(x=>typeof x?.toJSON==='function'?x.toJSON():x);
 client.once("ready",async()=>{console.log("VOID GUARDIAN online: "+client.user.tag);try{await new REST({version:"10"}).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:cmds});console.log("Slash commands registered: "+cmds.length)}catch(e){console.error("SLASH COMMAND REGISTRATION FAILED:",e);console.error("Check CLIENT_ID, bot application, and command definitions; bot will continue online.")}for(const g of client.guilds.cache.values()){await g.channels.fetch().catch(e=>console.error("Channel fetch failed for "+g.id,e));await g.roles.fetch().catch(e=>console.error("Role fetch failed for "+g.id,e));try{saveSnapshot(g)}catch(e){console.error("Snapshot failed for "+g.id,e)}}client.user.setActivity("Anti-Nuke V2 | /antinuke")});
 client.on("guildCreate",async g=>{await g.channels.fetch().catch(()=>{});await g.roles.fetch().catch(()=>{});saveSnapshot(g)});
 client.on("channelCreate",ch=>{if(ch.guild){const s=get(ch.guild.id);s.channels[ch.id]=chData(ch);save(ch.guild.id)}});
