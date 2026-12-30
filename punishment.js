@@ -73,13 +73,13 @@ function install(client,{get,save,OWNER_ID}) {
       return reply(i,"WARNINGS CLEARED","Cleared warning history for <@"+user.id+">.");
     }
     const target=await g.members.fetch(user.id).catch(()=>null);
-    const blocked=protectedTarget(g,i.member,target);
+    const actor=await g.members.fetch(i.user.id).catch(()=>null);\n    const blocked=protectedTarget(g,actor,target);
     if(blocked)return reply(i,"ACTION BLOCKED",blocked,false);
     if(sub==="warn"){
       const s=state(g.id),rows=s.punishmentWarnings[user.id]||(s.punishmentWarnings[user.id]=[]);
       rows.push({reason,mod:i.user.id,at:Date.now()});save(g.id);
       let escalation="";
-      if(rows.length>=5){const until=Date.now()+60*60*1000;await target.timeout(60*60*1000,"VOID GUARDIAN automatic escalation: 5 warnings").catch(()=>{});escalation="\n**Escalation:** 5+ warnings — attempted 60-minute timeout.";}
+      if(rows.length>=5){await target.timeout(60*60*1000,"VOID GUARDIAN automatic escalation: 5 warnings").catch(()=>{});escalation="\n**Escalation:** 5+ warnings — attempted 60-minute timeout.";}
       else if(rows.length>=3){await target.timeout(10*60*1000,"VOID GUARDIAN automatic escalation: 3 warnings").catch(()=>{});escalation="\n**Escalation:** 3+ warnings — attempted 10-minute timeout.";}
       await log(g,"MEMBER WARNED","Member: <@"+user.id+">\nModerator: <@"+i.user.id+">\nWarning count: "+rows.length+"\nReason: "+reason+escalation);
       return reply(i,"WARNING ISSUED","Member: <@"+user.id+">\nWarnings recorded: "+rows.length+"\nReason: "+reason+escalation);
