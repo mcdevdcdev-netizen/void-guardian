@@ -83,11 +83,11 @@ function install(client, { get, save, OWNER_ID }) {
     const s=cfg(member.guild.id); if(!s.raidEnabled) return;
   });
   client.on("interactionCreate", async i => {
-    if(!i.isChatInputCommand() || i.commandName!=="antiraid" || !i.guild) return;
+    if(!i.isChatInputCommand() || !["antiraid","antiraid-whitelist"].includes(i.commandName) || !i.guild) return;
     const guild=i.guild, s=cfg(guild.id), sub=i.options.getSubcommand();
     const owner=i.user.id===guild.ownerId || (!!OWNER_ID && i.user.id===OWNER_ID);
     if(!owner) return i.reply({content:"Only the server owner can configure Anti-Raid protection.",ephemeral:true});
-    if(i.options.getSubcommandGroup(false)==="whitelist") {
+    if(i.commandName==="antiraid-whitelist") {
       const action=sub, user=i.options.getUser("user");
       if(action==="list") return i.reply({content:s.raidWhitelist.length?s.raidWhitelist.map(id=>"<@"+id+">").join("\n"):"No trusted members configured.",ephemeral:true});
       if(user.id===guild.ownerId || user.id===client.user.id) return i.reply({content:"The owner and bot are protected automatically.",ephemeral:true});
