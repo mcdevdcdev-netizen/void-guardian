@@ -14,10 +14,12 @@ const commands = [
     .addSubcommand(s=>s.setName("unlock").setDescription("Restore channel permissions after lockdown"))
     .addSubcommand(s=>s.setName("logs").setDescription("Set this channel for Anti-Raid logs"))
     .addSubcommand(s=>s.setName("test").setDescription("Test Anti-Raid detection and permissions"))
-    .addSubcommandGroup(g=>g.setName("whitelist").setDescription("Manage trusted members")
-      .addSubcommand(s=>s.setName("add").setDescription("Trust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)))
-      .addSubcommand(s=>s.setName("remove").setDescription("Remove trusted member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)))
-      .addSubcommand(s=>s.setName("list").setDescription("List trusted members")))
+
+,
+  new SlashCommandBuilder().setName("antiraid-whitelist").setDescription("Manage trusted Anti-Raid members")
+    .addSubcommand(s=>s.setName("add").setDescription("Trust a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)))
+    .addSubcommand(s=>s.setName("remove").setDescription("Remove trusted member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)))
+    .addSubcommand(s=>s.setName("list").setDescription("List trusted members"))
 ].map(c=>c.toJSON());
 
 function install(client, { get, save, OWNER_ID }) {
