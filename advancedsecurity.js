@@ -1,6 +1,8 @@
 const { SlashCommandBuilder, PermissionsBitField, AuditLogEvent } = require("discord.js");
 
 const commands = [
+  new SlashCommandBuilder().setName("antivirus").setDescription("VOID GUARDIAN bot-account security scan")
+    .addSubcommand(s=>s.setName("scan").setDescription("Scan server bots and kick high-risk untrusted bots")),
   new SlashCommandBuilder().setName("security").setDescription("VOID GUARDIAN Advanced Security")
     .addSubcommand(s=>s.setName("setup").setDescription("Enable advanced security monitoring"))
     .addSubcommand(s=>s.setName("enable").setDescription("Enable advanced security"))
@@ -102,10 +104,33 @@ function install(client,{get,save,OWNER_ID}) {
     if(list.filter(x=>x.type==="kick").length>=5) await contain(g,entry,"MASS KICK DETECTED","5+ kicks in 15 seconds");
   });
   client.on("interactionCreate",async i=>{
-    if(!i.isChatInputCommand()||i.commandName!=="security"||!i.guild) return;
+    if(!i.isChatInputCommand()||!["security","antivirus"].includes(i.commandName)||!i.guild) return;
     const g=i.guild,s=cfg(g.id),sub=i.options.getSubcommand();
     const owner=i.user.id===g.ownerId||(OWNER_ID&&i.user.id===OWNER_ID);
-    if(!owner) return i.reply({content:"Only the server owner can configure Advanced Security.",ephemeral:true});
+    if(!owner) return i.reply({content:"Only the server owner can run Antivirus scans or configure Advanced Security.",ephemeral:true});
+    if(i.commandName==="antivirus"&&sub==="scan") {
+      await i.deferReply({ephemeral:true});
+      await g.members.fetch().catch(()=>null);
+      const botMembers=[...g.members.cache.values()].filter(m=>m.user.bot&&m.id!==client.user?.id);
+      const flagged=[],kicked=[],failed=[];
+      const F=PermissionsBitField.Flags;
+      for(const bot of botMembers) {
+        if(trusted(g,bot.id)) continue;
+        const p=bot.permissions;
+        const admin=p.has(F.Administrator);
+        const manageGuild=p.has(F.ManageGuild), manageRoles=p.has(F.ManageRoles), manageChannels=p.has(F.ManageChannels), manageWebhooks=p.has(F.ManageWebhooks);
+        const elevated=[admin&&"Administrator",manageGuild&&"Manage Server",manageRoles&&"Manage Roles",manageChannels&&"Manage Channels",manageWebhooks&&"Manage Webhooks"].filter(Boolean);
+        if(!elevated.length) continue;
+        const highRisk=admin||(manageGuild&&(manageRoles||manageChannels))||(manageRoles&&manageChannels&&manageWebhooks);
+        flagged.push({bot,elevated,highRisk});
+        if(highRisk) {
+          if(bot.kickable) { const ok=await bot.kick("VOID GUARDIAN Antivirus: untrusted bot has high-risk server permissions").then(()=>true).catch(()=>false); (ok?kicked:failed).push(bot.user.tag); }
+          else failed.push(bot.user.tag+" (not kickable — check role hierarchy)");
+        }
+      }
+      const lines=flagged.slice(0,20).map(x=>"- "+x.bot.user.tag+" — "+x.elevated.join(", ")+(x.highRisk?" — HIGH RISK":" — review manually"));
+      return i.editReply("**乂 VOID GUARDIAN 乂 • ANTIVIRUS SCAN**\\nBots scanned: "+botMembers.length+"\\nElevated-permission bots: "+flagged.length+"\\nHigh-risk bots kicked: "+kicked.length+"\\nKick failures: "+failed.length+"\\n\\n"+(lines.join("\\n")||"No untrusted bots with elevated permissions found.")+(failed.length?"\\n\\n**Could not kick:** "+failed.slice(0,10).join(", "):"")+"\\n\\n**Important:** This checks permissions, not malware. Trusted/whitelisted bots are never kicked; lower-risk elevated bots are listed for manual review.");
+    }
     if(sub==="disable") { s.advancedSecurity=false; save(g.id); return i.reply({content:"Advanced Security monitoring disabled. Anti-Nuke and Anti-Raid settings were not changed.",ephemeral:true}); }
     if(sub==="status") return i.reply({content:"**VOID GUARDIAN • ADVANCED SECURITY**\nStatus: "+(s.advancedSecurity?"ENABLED":"DISABLED")+"\nThreat events recorded: "+s.advancedSecurityStats.threats+"\nAutomatic containment successes: "+s.advancedSecurityStats.blocked+"\nLast threat: "+(s.advancedSecurityStats.lastThreat||"None")+"\nMonitors: dangerous role-permission grants, webhook creation, mass bans and mass kicks.",ephemeral:true});
     if(sub==="scan") {
